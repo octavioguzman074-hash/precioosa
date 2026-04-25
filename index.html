@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Galaxia de Recuerdos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <canvas id="canvas"></canvas>
+
+  <!-- Corazones flotantes CSS -->
+  <div id="hearts-container" aria-hidden="true"></div>
+
+  <!-- Audio de fondo -->
+  <audio id="bg-music" loop preload="auto">
+    <source src="Musica/Bad Bunny ft. Bomba Estéreo - Ojitos Lindos (Video Oficial) _ Un Verano Sin Ti(M4A_128K).m4a" type="audio/mp4" />
+  </audio>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="title-area">
+      <h1 id="main-title">✨ Galaxia de Recuerdos</h1>
+      <p id="subtitle">Arrastra · Rueda para zoom · Clic en foto o video</p>
+    </div>
+    <div id="controls">
+      <button class="btn" id="btn-add-photo">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        Fotos
+        <input type="file" id="file-input-photo" accept="image/*" multiple />
+      </button>
+      <button class="btn" id="btn-add-video">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M2 2.5l10 4.5-10 4.5V2.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+        Videos
+        <input type="file" id="file-input-video" accept="video/*" multiple />
+      </button>
+      <button class="btn" id="btn-reset">↺ Reset</button>
+      <button class="btn" id="btn-toggle-orbit">⏸ Pausar</button>
+      <button class="btn btn-music" id="btn-music" title="Música">
+        <span id="music-icon">🎵</span>
+        <span id="music-label">Música</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Barra de música -->
+  <div id="music-bar">
+    <div id="music-bar-inner">
+      <span id="music-note">♪</span>
+      <div id="music-info">
+        <span id="music-song">Ojitos Lindos — Bad Bunny ft. Bomba Estéreo</span>
+        <div id="music-progress-wrap">
+          <div id="music-progress-fill"></div>
+        </div>
+      </div>
+      <span id="music-time">0:00</span>
+    </div>
+  </div>
+
+  <!-- Panel detalle -->
+  <div id="photo-panel">
+    <div id="panel-bg-blur"></div>
+    <button id="panel-close">✕</button>
+
+    <div id="panel-img-wrap">
+      <img id="panel-img" src="" alt="Recuerdo" />
+    </div>
+
+    <div id="panel-video-wrap">
+      <video id="panel-video" controls playsinline></video>
+    </div>
+
+    <div id="panel-info">
+      <input id="panel-label" type="text" placeholder="Nombre del recuerdo..." maxlength="120" />
+      <textarea id="panel-date" placeholder="Descripción o fecha..." rows="4"></textarea>
+      <div id="panel-actions">
+        <button id="panel-delete">🗑️ Eliminar</button>
+        <button id="panel-save">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Partículas de clic -->
+  <canvas id="particles-canvas"></canvas>
+
+  <!-- Tooltip -->
+  <div id="tooltip"></div>
+
+  <!-- Stats -->
+  <div id="stats-bar">
+    <span id="stat-count">0 recuerdos</span>
+    <span id="stat-fps">— fps</span>
+  </div>
+
+  <!-- Toast música móvil -->
+  <div id="music-toast">🎵 Toca aquí para activar la música</div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="app.js"></script>
+
+  <script>
+  // ── MÚSICA ───────────────────────────────────
+  (function() {
+    var audio   = document.getElementById('bg-music');
+    var btn     = document.getElementById('btn-music');
+    var icon    = document.getElementById('music-icon');
+    var label   = document.getElementById('music-label');
+    var toast   = document.getElementById('music-toast');
+    var bar     = document.getElementById('music-bar');
+    var fill    = document.getElementById('music-progress-fill');
+    var timeEl  = document.getElementById('music-time');
+    var playing = false;
+
+    function fmt(s) {
+      var m = Math.floor(s / 60), ss = Math.floor(s % 60);
+      return m + ':' + (ss < 10 ? '0' : '') + ss;
+    }
+
+    audio.addEventListener('timeupdate', function() {
+      if (!audio.duration) return;
+      var pct = (audio.currentTime / audio.duration) * 100;
+      fill.style.width = pct + '%';
+      timeEl.textContent = fmt(audio.currentTime);
+    });
+
+    function setPlaying(on) {
+      playing = on;
+      icon.textContent  = on ? '🔊' : '🔇';
+      label.textContent = on ? 'Silenciar' : 'Música';
+      btn.classList.toggle('music-on', on);
+      bar.classList.toggle('bar-playing', on);
+      if (on) { audio.play().catch(function(){}); }
+      else    { audio.pause(); }
+    }
+
+    audio.volume = 0.5;
+    var p = audio.play();
+    if (p !== undefined) {
+      p.then(function() {
+        playing = true;
+        icon.textContent  = '🔊';
+        label.textContent = 'Silenciar';
+        btn.classList.add('music-on');
+        bar.classList.add('bar-playing');
+        toast.style.display = 'none';
+      }).catch(function() {
+        toast.classList.add('show');
+        function firstTouch() {
+          audio.play().catch(function(){});
+          setPlaying(true);
+          toast.classList.remove('show');
+        }
+        document.addEventListener('touchstart', firstTouch, { once: true });
+        document.addEventListener('click',      firstTouch, { once: true });
+      });
+    }
+
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      setPlaying(!playing);
+      toast.classList.remove('show');
+    });
+
+    // Clic en barra de progreso para saltar
+    document.getElementById('music-progress-wrap').addEventListener('click', function(e) {
+      if (!audio.duration) return;
+      var rect = this.getBoundingClientRect();
+      var pct  = (e.clientX - rect.left) / rect.width;
+      audio.currentTime = pct * audio.duration;
+    });
+  })();
+
+  // ── CORAZONES FLOTANTES ───────────────────────
+  (function() {
+    var container = document.getElementById('hearts-container');
+    var symbols = ['💖','💕','✨','💞','🌸','💗','⭐','💫'];
+    function spawnHeart() {
+      var el = document.createElement('span');
+      el.className = 'floating-heart';
+      el.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+      el.style.left = (Math.random() * 100) + 'vw';
+      el.style.fontSize = (10 + Math.random() * 14) + 'px';
+      el.style.animationDuration = (8 + Math.random() * 10) + 's';
+      el.style.animationDelay    = (Math.random() * 4) + 's';
+      el.style.opacity = (0.18 + Math.random() * 0.22);
+      container.appendChild(el);
+      el.addEventListener('animationend', function() { el.remove(); });
+    }
+    for (var i = 0; i < 12; i++) spawnHeart();
+    setInterval(spawnHeart, 1800);
+  })();
+
+  // ── PARTÍCULAS DE CLIC ───────────────────────
+  (function() {
+    var pc  = document.getElementById('particles-canvas');
+    var ctx = pc.getContext('2d');
+    pc.width  = window.innerWidth;
+    pc.height = window.innerHeight;
+    window.addEventListener('resize', function() {
+      pc.width  = window.innerWidth;
+      pc.height = window.innerHeight;
+    });
+
+    var particles = [];
+    var colors = ['#ff4f8b','#a855f7','#fbbf24','#ff80ab','#e879f9','#fff'];
+
+    window.spawnClickParticles = function(x, y) {
+      for (var i = 0; i < 22; i++) {
+        var angle = (Math.PI * 2 / 22) * i + Math.random() * 0.4;
+        var speed = 1.5 + Math.random() * 3.5;
+        particles.push({
+          x: x, y: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          r: 2 + Math.random() * 3,
+          alpha: 1,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 0.018 + Math.random() * 0.012
+        });
+      }
+    };
+
+    function loop() {
+      ctx.clearRect(0, 0, pc.width, pc.height);
+      for (var i = particles.length - 1; i >= 0; i--) {
+        var p = particles[i];
+        p.x += p.vx; p.y += p.vy;
+        p.vy += 0.08;
+        p.alpha -= p.life;
+        if (p.alpha <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = p.alpha;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(loop);
+    }
+    loop();
+
+    // Clics y toques en canvas 3D
+    var cvs3d = document.getElementById('canvas');
+    cvs3d.addEventListener('click', function(e) {
+      window.spawnClickParticles(e.clientX, e.clientY);
+    });
+    cvs3d.addEventListener('touchend', function(e) {
+      if (e.changedTouches.length > 0) {
+        var t = e.changedTouches[0];
+        window.spawnClickParticles(t.clientX, t.clientY);
+      }
+    }, { passive: true });
+  })();
+  </script>
+</body>
+</html>
